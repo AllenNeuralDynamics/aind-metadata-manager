@@ -179,8 +179,20 @@ class MetadataManager:
         ]
 
     def _find_matching_file(self, file_name: str) -> Path | None:
-        """Recursively search for a file in the input directory."""
-        matches = list(self.settings.input_dir.rglob(file_name))
+        """Search for an ancillary file at the top level of an asset.
+
+        Only looks directly in input_dir and in its immediate
+        subdirectories (i.e. the top level of each attached asset), so
+        unrelated files with the same name nested deeper inside an asset
+        are not picked up.
+        """
+        input_dir = self.settings.input_dir
+        top_level = input_dir / file_name
+        if top_level.is_file():
+            return top_level
+        matches = sorted(
+            p for p in input_dir.glob(f"*/{file_name}") if p.is_file()
+        )
         return matches[0] if matches else None
 
     def _copy_file(
@@ -197,7 +209,10 @@ class MetadataManager:
     def _handle_missing_file(self, file_name: str) -> None:
         """Log missing file if verbose."""
         if self.settings.verbose:
-            logger.warning("(searched recursively)")
+            logger.warning(
+                f"{file_name} not found at top level of input_dir or "
+                "its immediate subdirectories"
+            )
 
     def _find_data_description_file(self) -> Path | None:
         """Find data_description.json in input_dir recursively, with
@@ -265,8 +280,8 @@ class MetadataManager:
 
     def copy_ancillary_files(self) -> None:
         """
-        Copy ancillary files from input_dir to output_dir using
-        recursive search
+        Copy ancillary files from input_dir to output_dir, searching only
+        input_dir and the top level of each asset folder within it
 
         Raises
         ------

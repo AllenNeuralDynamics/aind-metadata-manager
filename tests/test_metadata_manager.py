@@ -54,6 +54,45 @@ class TestMetadataManager(unittest.TestCase):
                 found = manager._find_matching_file("foo.txt")
                 self.assertIsNotNone(found)
 
+    def test_find_matching_file_asset_top_level(self):
+        """Ancillary files at the top level of an asset folder are found."""
+        with mock.patch("sys.argv", [""]):
+            with tempfile.TemporaryDirectory() as tempdir:
+                input_dir = Path(tempdir)
+                asset = input_dir / "863698_2026-12-01_20-07-06"
+                asset.mkdir()
+                (asset / "instrument.json").write_text("{}")
+                settings = DummySettings(
+                    input_dir=input_dir, output_dir=input_dir
+                )
+                manager = MetadataManager(settings)
+                self.assertEqual(
+                    manager._find_matching_file("instrument.json"),
+                    asset / "instrument.json",
+                )
+
+    def test_find_matching_file_ignores_nested(self):
+        """Files nested deeper than an asset's top level are ignored."""
+        with mock.patch("sys.argv", [""]):
+            with tempfile.TemporaryDirectory() as tempdir:
+                input_dir = Path(tempdir)
+                asset = input_dir / "863698_2026-12-01_20-07-06"
+                nested = asset / "behavior" / "configs"
+                nested.mkdir(parents=True)
+                (asset / "instrument.json").write_text("{}")
+                (nested / "rig.json").write_text("{}")
+                output_dir = input_dir / "out"
+                settings = DummySettings(
+                    input_dir=input_dir,
+                    output_dir=output_dir,
+                    skip_ancillary_files=False,
+                )
+                manager = MetadataManager(settings)
+                self.assertIsNone(manager._find_matching_file("rig.json"))
+                manager.copy_ancillary_files()
+                self.assertTrue((output_dir / "instrument.json").exists())
+                self.assertFalse((output_dir / "rig.json").exists())
+
     def test_copy_file_error(self):
         """Test copying a file that does not exist."""
         with mock.patch("sys.argv", [""]):
